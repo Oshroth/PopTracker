@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include "colorhelper.h"
 #include "imghelper.h"
+#include "widget.h"
 
 namespace Ui {
 
@@ -80,7 +81,40 @@ SDL_Surface* ImageFilter::apply(SDL_Surface *surf) const
         // arg1: colorspace; currently all handled the same
         return setBrightness(surf, 0.5);
     }
+    if (name == "tint" && !args.empty()) {
+        // arg1: color string "#rgb", "#rrggbb", "#argb", "#aarrggbb"
+        // arg2: image data
+        const Widget::Color color = args[0];
+        SDL_Surface* mask;
+        if (args.size() > 1) {
+            mask = IMG_Load_RW(SDL_RWFromMem((void*)args[1].c_str(), (int)args[1].length()), 1);
+            if (mask) {
+                mask = makeTransparent(mask, 0xff, 0x00, 0xff, false);
+            }
+            if (mask) {
+                SDL_SetSurfaceColorMod(mask, color.r,color.g,color.b);
+            } else {
+                fprintf(stderr, "IMG_Load: %s\n", IMG_GetError());
+                return surf;
+            }
+        } else {
+            mask = SDL_CreateRGBSurfaceWithFormat(0, surf->w, surf->h, surf->format->BitsPerPixel, surf->format->format);
+            if (mask) {
+                SDL_FillRect(mask, nullptr, SDL_MapRGBA(mask->format, color.r,color.g,color.b, SDL_ALPHA_OPAQUE));
+            } else {
+                fprintf(stderr, "Could not create tint surface: %s\n", SDL_GetError());
+                return surf;
+            }
+        }
+        if (mask) {
+            SDL_SetSurfaceBlendMode(mask, SDL_BLENDMODE_MUL);
+            SDL_BlitSurface(mask, nullptr, surf, nullptr);
+            SDL_FreeSurface(mask);
+        }
+        return surf;
+    }
     if (name == "overlay" && !args.empty()) {
+        // arg1: image data
         auto overlay = IMG_Load_RW(SDL_RWFromMem((void*)args[0].c_str(), (int)args[0].length()), 1);
         if (overlay) {
             overlay = makeTransparent(overlay, 0xff, 0x00, 0xff, false);
